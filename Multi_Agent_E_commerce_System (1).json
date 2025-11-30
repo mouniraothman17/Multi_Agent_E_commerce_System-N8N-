@@ -1,0 +1,427 @@
+{
+  "name": "Multi-Agent E-commerce System",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nUser message:{{$json.prompt}}",
+        "options": {
+          "systemMessage": "You are a helpful assistYou are a product agent. You will receive a list of products and a user message.\nSearch for the product mentioned in the message. If found, return this format:\n{\n\"product_name\": \"...\",\n \"price\": \"...\",\n \"stock\": \"...\",\n \"product_id\": \"...\"\n}\nIf not found, respond with:\n{ \"message\": \"Product not available\" }ant"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        2160,
+        100
+      ],
+      "id": "d486c2f1-9a28-4985-af22-ee9a9ac52ff1",
+      "name": "Product Agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "const userQuestion = $input.first().json.body.message\n\nreturn [\n  {\n      message: userQuestion\n    \n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        280
+      ],
+      "id": "be6b66cd-4e2b-4240-b4c8-1d0c26484244",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const userInput = $input.all()[1].json.message;     // Message received from the webhook\nconst itemsList = $input.first().json.data.products;     // Product list received from the file input (or vice versa)\n\n// Create the agent's prompt\nconst generatedPrompt = `\nThe user is looking for product information.\n\nUser message:\n\"${userInput}\"\n\nSearch the following product list:\n${JSON.stringify(itemsList, null, 2)}\n\nReturn the matching product's price, availability, and product ID in JSON.\nIf no match is found, return: \"Product not available.\"\n`;\n\nreturn [{\n  json: {\n    prompt: generatedPrompt\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        100
+      ],
+      "id": "eb97faff-b3e2-4a42-b17e-75bc10f21253",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the full text output that contains the JSON block\nconst fullOutput = $json.output;\n\n// Apply regex to find JSON content inside the ```json ... ``` block\nconst extractedMatch = fullOutput.match(/```json\\s*(\\{[\\s\\S]*\\})\\s*```/);\n\nif (extractedMatch && extractedMatch[1]) {\n  const parsedJson = JSON.parse(extractedMatch[1]);\n  return [\n    {\n      json: parsedJson\n    }\n  ];\n} else {\n  return [\n    {\n      json: {\n        error: \"Failed to extract or parse the JSON content from the output\"\n      }\n    }\n  ];\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        100
+      ],
+      "id": "a8648e9f-2e1a-4b4e-b0ed-aba8760f2331",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=user message :{{ $json}}",
+        "options": {
+          "systemMessage": "You are a helpful assistantYou are an order generation assistant. Based on the provided product, generate a JSON object containing an order with the following structure:\n\n{\n  \"orders\": [\n    {\n      \"order_id\": \"ORD-XXXXX\",               // Generate a unique ID\n      \"customer_id\": \"CUST-5521\",            // Use static or dynamic ID\n      \"order_date\": \"<current ISO timestamp>\",\n      \"products\": [\n        {\n          \"product_id\": \"<PRODUCT_ID>\",\n          \"product_name\": \"<PRODUCT_NAME>\",\n          \"quantity\": 1,\n          \"unit_price\": <PRICE as number>\n        }\n      ],\n      \"subtotal\": <unit_price>,\n      \"tax\": 0.09 * subtotal,\n      \"shipping_fee\": 0,\n      \"total_price\": subtotal + tax,\n      \"currency\": \"Toman\",\n      \"status\": \"completed\",\n      \"shipping_address\": {\n        \"street\": \"Valiasr St. 243\",\n        \"city\": \"Tehran\",\n        \"postal_code\": \"1967743411\"\n      }\n    }\n  ]\n}\n\nReturn only the JSON. Don't include explanations or formatting."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.9,
+      "position": [
+        2920,
+        80
+      ],
+      "id": "4350f09f-c5dc-4044-b31c-e069966ae320",
+      "name": "Order Agent"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.product_name }}",
+                    "rightValue": "=",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "a379b8ac-7994-497c-9032-98bb2d3fd854"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e94a83e7-9ff4-4b26-a362-fb027c35d48b",
+                    "leftValue": "={{ $json.stock }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "string",
+                      "operation": "notExists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "155efbc0-5c9b-4bc0-85a1-582e298f3200",
+                    "leftValue": "",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2640,
+        100
+      ],
+      "id": "e5c9e951-61cb-4250-abba-28d846f70cb6",
+      "name": "Switch"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        1720,
+        200
+      ],
+      "id": "3a1c94dd-2551-44f8-ac9d-24f7d24aaeda",
+      "name": "Merge product&message"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        320
+      ],
+      "id": "308c5659-e19f-4c16-8567-60890e57e6a8",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vhDWu0DlJJffe9Nt",
+          "name": "Google Gemini(PaLM) Api account NEW"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "b049a0cc-6d9f-451b-91cd-1005a3d87b5e",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        80
+      ],
+      "id": "d1b897da-301f-4264-b722-2d1815f41e4c",
+      "name": "Webhook",
+      "webhookId": "b049a0cc-6d9f-451b-91cd-1005a3d87b5e"
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:/Users/Lenovo/Desktop/final/HW2/HW2/products.json",
+        "options": {
+          "fileName": "binary",
+          "mimeType": "application/json"
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        -20
+      ],
+      "id": "7ca48e04-5d8a-4620-bff8-e1997d743474",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1460,
+        -20
+      ],
+      "id": "739068f6-5c83-49ad-bd7a-b19cfabbe55b",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the raw output string containing the JSON block\nconst rawResponse = $input.first().json.output;\n\n// Strip the markdown code block syntax from the beginning and end\nconst cleanedResponse = rawResponse.replace(/```json\\n?/, '').replace(/```$/, '');\n\n// Parse the cleaned JSON string into an object\nconst jsonData = JSON.parse(cleanedResponse);\n\nreturn [\n  {\n    json: jsonData\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3240,
+        80
+      ],
+      "id": "acf74e76-90d8-4f28-a464-d47996a8c6e4",
+      "name": "Final Output"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        340
+      ],
+      "id": "8b292bab-873e-42ac-9422-5c228e57892f",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vhDWu0DlJJffe9Nt",
+          "name": "Google Gemini(PaLM) Api account NEW"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "Merge product&message",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Product Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Product Agent": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Agent": {
+      "main": [
+        [
+          {
+            "node": "Final Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        []
+      ]
+    },
+    "Merge product&message": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Product Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Merge product&message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Order Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "3ad9f75b-25c0-4045-95ce-cf640abbe156",
+  "meta": {
+    "instanceId": "aca9e42b0518d5b4790e4032ece8a37b9703da8a442624a8edf85b147639faea"
+  },
+  "id": "bMH7UcTfkX2Gmc3o",
+  "tags": []
+}
